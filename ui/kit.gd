@@ -34,8 +34,37 @@ const C_DIM := C_NEZU
 
 const SKEW := 0.18  # ボタンと回数の四角の傾き(払いの向き)
 
+# 立体の絵(v0.4.0、tools/art/render.py)。物は半径の ART_SPAN 倍の幅で描いてある。絵が無ければ今までの図形で描く
+const ART_SPAN := 2.6
+const SHADOW := Color(0.0, 0.0, 0.0, 0.5)  # 物が場の奥へ落とす影(右下)
+const SHADOW_OFF := Vector2(5, 7)  # 半径 18 の時のずれ。小さい物ほど短く
+const ART_NAMES := ["still", "chaser", "shooter"]
+
 static var _fonts := {}
 static var _num: Font = null
+static var _art := {}
+
+
+static func art(name: String) -> Texture2D:
+	if not _art.has(name):
+		var p := "res://assets/art/%s.png" % name
+		_art[name] = load(p) if ResourceLoader.exists(p) else null
+	return _art[name]
+
+
+# 立体の絵を p を中心に、半径 r の物の大きさで描く(rot は上向きからの回転)。tint の色をかける(影は SHADOW)。
+static func draw_art(ci: CanvasItem, tex: Texture2D, p: Vector2, r: float, tint: Color, rot := 0.0) -> void:
+	var h := r * ART_SPAN / 2.0
+	ci.draw_set_transform(p, rot, Vector2.ONE)
+	ci.draw_texture_rect(tex, Rect2(-h, -h, h * 2.0, h * 2.0), false, tint)
+	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+# 物の影(絵がある時だけ)。name は絵の名前、a は物の濃さ。
+static func draw_shadow(ci: CanvasItem, name: String, p: Vector2, r: float, a := 1.0, rot := 0.0) -> void:
+	var tex := art(name)
+	if tex != null:
+		draw_art(ci, tex, p + SHADOW_OFF * clampf(r / 18.0, 0.5, 1.2), r, Color(SHADOW, SHADOW.a * a), rot)
 
 
 static func font(weight: int = 400) -> Font:
@@ -150,8 +179,24 @@ static func draw_key(ci: CanvasItem, at: Vector2, key: String, h: float = 40.0) 
 	return w
 
 
-# 敵の形(止まる = 丸、追う = 自分の方を向く三角、撃つ = 四角)。
-static func draw_shape(ci: CanvasItem, kind: int, p: Vector2, r: float, c: Color, me: Vector2) -> void:
+# 追う敵の向き(上向きの絵を自分の方へ回す角)。
+static func face_angle(p: Vector2, me: Vector2) -> float:
+	var d := (me - p).normalized()
+	return 0.0 if d == Vector2.ZERO else Vector2.UP.angle_to(d)
+
+
+# 敵の影(絵がある時だけ。敵より先に描く)。
+static func draw_shape_shadow(ci: CanvasItem, kind: int, p: Vector2, r: float, a: float, me: Vector2) -> void:
+	draw_shadow(ci, ART_NAMES[kind], p, r, a, face_angle(p, me) if kind == F.CHASER else 0.0)
+
+
+# 敵の形(止まる = 丸、追う = 自分の方を向く三角、撃つ = 四角)。立体の絵があれば絵(色の濃さだけ c から取る)、
+# flat なら図形(止めの間に白く光らせる重ね)。
+static func draw_shape(ci: CanvasItem, kind: int, p: Vector2, r: float, c: Color, me: Vector2, flat := false) -> void:
+	var tex: Texture2D = null if flat else art(ART_NAMES[kind])
+	if tex != null:
+		draw_art(ci, tex, p, r, Color(1, 1, 1, c.a), face_angle(p, me) if kind == F.CHASER else 0.0)
+		return
 	match kind:
 		F.STILL:
 			ci.draw_circle(p, r, c)

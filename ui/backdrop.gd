@@ -1,6 +1,6 @@
 # タイトル・設定・結果の地(v0.3.0、画面設計書 §11)。薄墨のにじみがゆっくり動き、小さな塵が上へ漂う。
 # slashes が真なら(タイトルだけ)、SLASH_EVERY_MS ごとに細い和紙色の斬り線が 1 本走って消える。点滅を弱める 入 では斬り線を出さない。
-# 安い _draw だけ(丸と線)。画面全体にかける shader は使わない。見えている範囲(view)いっぱいに描く。
+# 安い _draw だけ(奥の石畳の絵 1 枚と、丸と線)。画面全体にかける shader は使わない。見えている範囲(view)いっぱいに描く。
 extends Control
 
 const B := preload("res://core/balance.gd")
@@ -8,6 +8,7 @@ const Kit := preload("res://ui/kit.gd")
 
 const BLOBS := [[0.22, 0.18, 420.0, 0.00], [0.82, 0.46, 520.0, 1.70], [0.30, 0.86, 460.0, 3.10]]  # x, y(view に対する割合), 半径, 位相
 const DUST := 30
+const DEEP_ALPHA := 0.18  # 奥の石畳(v0.4.0、絵がある時だけ)の濃さ。遊びの画面の場と同じ
 
 var view := Rect2(0, 0, 720, 1280)
 var slashes := false
@@ -27,6 +28,12 @@ func _process(_delta: float) -> void:
 
 func _draw() -> void:
 	var t := float(Time.get_ticks_msec() - _t0) / 1000.0
+	# 奥の石畳: view を覆う大きさで、ゆっくり漂わせる
+	var deep := Kit.art("deep")
+	if deep != null:
+		var sz := deep.get_size() * maxf(view.size.x / deep.get_width(), view.size.y / deep.get_height()) * 1.08
+		var drift := Vector2(sin(t * 0.05), cos(t * 0.037)) * (sz - view.size) * 0.4
+		draw_texture_rect(deep, Rect2(view.get_center() - sz / 2.0 + drift, sz), false, Color(1, 1, 1, DEEP_ALPHA))
 	# にじみ: 大きな丸を薄く重ねて、真ん中ほど濃い薄墨のぼかしにする
 	for b: Array in BLOBS:
 		var c := view.position + view.size * Vector2(b[0], b[1]) + Vector2(sin(t * 0.07 + b[3]), cos(t * 0.05 + b[3])) * 60.0

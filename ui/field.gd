@@ -10,6 +10,9 @@ const Score := preload("res://core/score.gd")
 const Kit := preload("res://ui/kit.gd")
 const Fx := preload("res://ui/fx.gd")
 
+const DEEP_ALPHA := 0.18  # 場の奥の石畳の濃さ(手前の物と張り合わない)
+const DEEP_PARALLAX := 0.08  # 石畳は自分の動きの 8% だけ逆へずれる(奥にあるように見せる)
+const GEM_SCALE := 1.2  # 立体の弾は縁が陰って小さく見えるので、図形の時より 2 割大きく描く(当たりは変えない)
 const POINTS_SIZE := 56
 const TIME_SIZE := 44
 const CHAIN_SIZE := 28
@@ -24,15 +27,26 @@ var now := 0
 func _draw() -> void:
 	if snap.is_empty():
 		return
-	_bands()
 	var me := Vector2(snap["x"], snap["y"])
+	_deep(me)
+	_bands()
 	var hits: Array = aim.get("hit_ids", [])
+	var br := B.BULLET_RADIUS + 1.0
+	# 影を先に全部描く(隣の物の上に影が乗らない)
+	for e: Dictionary in snap["enemies"]:
+		if int(e["mark"]) <= 0:
+			Kit.draw_shape_shadow(self, e["kind"], Vector2(e["x"], e["y"]), e["r"], 1.0, me)
+	for b: Dictionary in snap["bullets"]:
+		Kit.draw_shadow(self, "bullet", Vector2(b["x"], b["y"]), br * GEM_SCALE)
 	for e: Dictionary in snap["enemies"]:
 		_enemy(e, me, hits.has(e["id"]))
+	var gem := Kit.art("bullet")
 	for b: Dictionary in snap["bullets"]:
 		var p := Vector2(b["x"], b["y"])
-		var r := B.BULLET_RADIUS + 1.0
-		draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0)]), Kit.C_BULLET)
+		if gem != null:
+			Kit.draw_art(self, gem, p, br * GEM_SCALE, Color.WHITE)
+		else:
+			draw_colored_polygon(PackedVector2Array([p + Vector2(0, -br), p + Vector2(br, 0), p + Vector2(0, br), p + Vector2(-br, 0)]), Kit.C_BULLET)
 	fx.draw_world(self, now, me.x, me.y)
 	if not aim.is_empty():
 		var end := Vector2(aim["end_x"], aim["end_y"])
@@ -42,7 +56,12 @@ func _draw() -> void:
 		fx.draw_guide(self, now, me, guide)
 	# 自分(当たった後の当たらない間は半透明)
 	var a := 0.4 if int(snap["hurt_left"]) > 0 else 1.0
-	draw_circle(me, B.PLAYER_RADIUS, Color(Kit.C_PLAYER, a))
+	var ball := Kit.art("player")
+	if ball != null:
+		Kit.draw_shadow(self, "player", me, B.PLAYER_RADIUS, a)
+		Kit.draw_art(self, ball, me, B.PLAYER_RADIUS, Color(1, 1, 1, a))
+	else:
+		draw_circle(me, B.PLAYER_RADIUS, Color(Kit.C_PLAYER, a))
 	var f := Vector2(snap["face_x"], snap["face_y"])
 	var side := Vector2(-f.y, f.x)
 	var tip := me + f * (B.PLAYER_RADIUS + 12.0)
@@ -50,6 +69,17 @@ func _draw() -> void:
 	draw_colored_polygon(PackedVector2Array([tip, base + side * 6.0, base - side * 6.0]), Color(Kit.C_PLAYER, a))
 	_hud()
 	fx.draw_top(self, now)
+
+
+# 場の奥の石畳(v0.4.0、絵がある時だけ)。場より一回り大きい絵を、自分の動きと逆へ少しずらして薄く敷く。はみ出しは _bands が隠す。
+func _deep(me: Vector2) -> void:
+	var tex := Kit.art("deep")
+	if tex == null:
+		return
+	var field := Rect2(B.FIELD_X0, B.FIELD_Y0, B.FIELD_X1 - B.FIELD_X0, B.FIELD_Y1 - B.FIELD_Y0)
+	var room := (tex.get_size() - field.size) / 2.0
+	var o := ((field.get_center() - me) * DEEP_PARALLAX).clamp(-room, room)
+	draw_texture_rect(tex, Rect2(field.position - room + o, tex.get_size()), false, Color(1, 1, 1, DEEP_ALPHA))
 
 
 # 上と下の帯、場の枠と四隅の鉤。帯は窓の横いっぱい(720 より広い窓でも切れ目を出さない)。

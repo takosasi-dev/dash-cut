@@ -158,10 +158,11 @@ func draw_world(ci: CanvasItem, now: int, px: float, py: float) -> void:
 	for c: Dictionary in corpses:
 		var p := Vector2(c["x"], c["y"])
 		var r: float = c["r"]
-		var color := Kit.kind_color(c["kind"])
+		var me := Vector2(px, py)
+		Kit.draw_shape_shadow(ci, c["kind"], p, r, 1.0, me)
+		Kit.draw_shape(ci, c["kind"], p, r, Kit.kind_color(c["kind"]), me)  # 止まった絵のまま残す
 		if freezing:
-			color = color.lerp(Color.WHITE, 0.6)  # 止めの間は白く光る
-		Kit.draw_shape(ci, c["kind"], p, r, color, Vector2(px, py))  # 止まった絵のまま残す
+			Kit.draw_shape(ci, c["kind"], p, r, Color(1, 1, 1, 0.6), me, true)  # 止めの間は白く光る(色を白へ 6 割寄せるのと同じ)
 		var u := Vector2(c["ux"], c["uy"]).rotated(-0.8)  # 突進の向きから斜めに(通り道の線と重ねない)
 		var g := clampf(float(now - int(c["at"])) / B.CUT_GROW_MS, 0.0, 1.0)
 		var half := (r + 10.0) * g
